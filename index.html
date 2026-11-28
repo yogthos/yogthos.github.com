@@ -71,11 +71,11 @@
         <strong>November 28, 2026</strong>
         
     </div>
-    <h1><a class="post-title" href="/posts/2026-11-28-native-regions.html">Native regions: transients for the whole machine</a></h1>
+    <h1><a class="post-title" href="/posts/2026-11-28-native-regions.html">Native regions: a borrow-checked sublanguage inside Clojure</a></h1>
 </div>
 <div>
     
-    <p>One aspect of Clojure that I've always liked is that it is, first and foremost, a pragmatic language. It will steer you towards using functional style by default, but it also offers imperative escape hatches for performance. For example, transients are used for cases when you need to build up a big vector in a tight loop. We can mutate a transient freely, then hand back an immutable value at the end by calling <code>persistent!</code>. What makes transients safe is that the mutation is explicitly scoped since any further attempt to mutate the data after <code>persistent!</code> was called throws. So, we can have the performance benefit of working with mutable data in a local scope, and the semantics of transients ensure that it can't leak to the outer context.</p><p>I decided to see if I could apply a similar pattern at an even lower level in Jolt, which resulted in the idea of having native regions. A region drops out of the managed runtime entirely to run as plain C, then returns an Jolt array at the end:</p><pre><code class="clojure">&#40;require '&#91;jolt.native :refer &#91;native&#93;&#93;&#41;
+    <p>One aspect of Clojure that I've always liked is that it is, first and foremost, a pragmatic language. It will steer you towards using functional style by default, but it also offers imperative escape hatches for performance. For example, transients are used for cases when you need to build up a big vector in a tight loop. We can mutate a transient freely, then hand back an immutable value at the end by calling <code>persistent!</code>. What makes transients safe is that the mutation is explicitly scoped since any further attempt to mutate the data after <code>persistent!</code> was called throws. So, we can have the performance benefit of working with mutable data in a local scope, and the semantics of transients ensure that it can't leak to the outer context.</p><p>I decided to see if I could apply a similar pattern at an even lower level in Jolt, which resulted in the idea of having native regions. A region drops out of the managed runtime entirely to run as plain C, then returns a Jolt array at the end:</p><pre><code class="clojure">&#40;require '&#91;jolt.native :refer &#91;native&#93;&#93;&#41;
 
 &#40;defn norm &#91;&#94;doubles xs&#93;
   &#40;native &#91;&#94;doubles xs&#93;
