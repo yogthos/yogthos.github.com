@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="me" href="https://mastodon.social/@yogthos">
+    <link rel="me" href="https://mas.to/@yogthos">
+    <link rel="me" href="https://social.marxist.network/@yogthos">
+    <title>(iterate think thoughts): Native regions: transients for the whole machine</title>
+    <meta name="description" content="Dmitri&#39;s blog about programming, Clojure, and software development">
+    <meta name="keywords" content="">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <link rel="shortcut icon" href="/img/favicon.ico">
+    <link rel="icon" type="image/png" href="/img/favicon.png">
+    <link href="/css/site.css" rel="stylesheet" type="text/css" />
+    <link rel="stylesheet" href="//cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)" id="hljs-light">
+    <link rel="stylesheet" href="//cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/base16/tomorrow-night.min.css" media="(prefers-color-scheme: dark)" id="hljs-dark">
+    <script>
+    (function(){var t=localStorage.getItem('theme');if(t){document.documentElement.setAttribute('data-theme',t);var l=document.getElementById('hljs-light'),d=document.getElementById('hljs-dark');if(l&&d){if(t==='dark'){l.media='not all';d.media='all'}else{l.media='all';d.media='not all'}}}})();
+    </script>
+</head>
+<body>
+
+<aside id="sidebar">
+
+    <p id="logo">
+        <a title="(iterate think thoughts)" href="/index.html">
+            <span class="text"><span class="paren">(</span><span class="fn">iterate</span>
+                <br>
+                <span class="text">&nbsp;&nbsp;think</span>
+                <br>
+                <span class="text">&nbsp;&nbsp;thoughts<span class="paren">)</span>
+            </span>
+        </a>
+    </p>
+
+    <nav id="menucont" class="bodycontainer">
+        <button class="menu-toggle" aria-label="Toggle menu">
+            <span class="hamburger"></span>
+            <span class="menu-label">Menu</span>
+        </button>
+        <ul class="menu">
+            <li ><a title="Home" href="/index.html">Home</a></li>
+            <li ><a title="Archives" href="/archives.html">Archives</a></li>
+            
+            <li ><a title="Tags" href="/tags.html">Tags</a></li>
+            
+            
+            <li >
+                <a href="/pages/about.html">About</a>
+            </li>
+            
+            <li><a title="RSS" href="/feed.xml">RSS</a></li>
+        </ul>
+    </nav>
+
+    <div class="theme-toggle-wrapper">
+        <button class="theme-toggle" aria-label="Toggle dark mode">
+            <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm0-2a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM3.515 4.929l1.414-1.414L7.05 5.636 5.636 7.05 3.515 4.93zM16.95 18.364l1.414-1.414 2.121 2.121-1.414 1.414-2.121-2.121zm2.121-14.85l1.414 1.415-2.121 2.121-1.414-1.414 2.121-2.121zM5.636 16.95l1.414 1.414-2.121 2.121-1.414-1.414 2.121-2.121zM23 11v2h-3v-2h3zM4 11v2H1v-2h3z"/></svg>
+            <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 7a7 7 0 0 0 12 4.9v.1c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2h.1A6.979 6.979 0 0 0 10 7zm-6 5a8 8 0 0 0 15.062 3.762A9 9 0 0 1 8.238 4.938 7.999 7.999 0 0 0 4 12z"/></svg>
+            <span>Theme</span>
+        </button>
+    </div>
+</aside>
+
+<main id="content">
+    
+<div id="post">
+    <article>
+<div class="post-header">
+    <div id="post-meta" class="row">
+        <strong>November 28, 2026</strong>
+        
+    </div>
+    <h1><a class="post-title" href="/posts/2026-11-28-native-regions.html">Native regions: transients for the whole machine</a></h1>
+</div>
+<div>
+    
+    <p>One aspect of Clojure that I've always liked is that it is, first and foremost, a pragmatic language. It will steer you towards using functional style by default, but it also offers imperative escape hatches for performance. For example, transients are used for cases when you need to build up a big vector in a tight loop. We can mutate a transient freely, then hand back an immutable value at the end by calling <code>persistent!</code>. What makes transients safe is that the mutation is explicitly scoped since any further attempt to mutate the data after <code>persistent!</code> was called throws. So, we can have the performance benefit of working with mutable data in a local scope, and the semantics of transients ensure that it can't leak to the outer context.</p><p>I decided to see if I could apply a similar pattern at an even lower level in Jolt, which resulted in the idea of having native regions. A region drops out of the managed runtime entirely to run as plain C, then returns an Jolt array at the end:</p><pre><code class="clojure">&#40;require '&#91;jolt.native :refer &#91;native&#93;&#93;&#41;
+
+&#40;defn norm &#91;&#94;doubles xs&#93;
+  &#40;native &#91;&#94;doubles xs&#93;
+    &#40;loop &#91;i 0 s 0.0&#93;
+      &#40;if &#40;&lt; i &#40;alength xs&#41;&#41;
+        &#40;recur &#40;inc i&#41; &#40;+ s &#40;&#42; &#40;aget xs i&#41; &#40;aget xs i&#41;&#41;&#41;&#41;
+        &#40;Math/sqrt s&#41;&#41;&#41;&#41;&#41;
+</code></pre><p>The body of a <code>native</code> macro is a numeric subset of Clojure that can be safely compiled to C. When <code>jolt build</code> produces a binary, the region's C is compiled and linked in, while in the REPL or under <code>jolt run</code>, the code gets compiled by a JIT the first time the call site loads.</p><h2 id="why_not_just_call_c%3F">Why not just call C?</h2><p>You might ask why even bother with such a mechanism since Jolt already supports FFI. Naturally, before diving into writing any code, I did a bit of testing with heavy numerical computation linked as a static native library. As expected, the C ran 6.3x faster than hinted Jolt, but the cost of getting data across the boundary overshadowed the benefits for small amounts of data. Opening an FFI arena, allocating into it, then copying doubles back out using <code>write-array</code> takes hundreds of ns. So, FFI is only useful when there is a significant amount of work being done to justify the overhead.</p><p>On the other hand, regions don't need to marshal anything because Jolt's <code>double-array</code> is a Chez Scheme flvector, and emitted C can be written directly against its layout. When a region borrows a <code>&#94;doubles</code> or a <code>&#94;longs</code> argument, C gets a pointer to the array's own storage where it can read and write the elements in place. And that's how regions skip having to copy the data along with all the ceremony involved in the FFI layer. Since the region works directly on memory Jolt already owns, the overhead for each call is just a few nanoseconds.</p><h2 id="memory_safety_without_a_garbage_collector">Memory safety without a garbage collector</h2><p>One tricky aspect of regions is that they bypass the GC. Since arrays get created using <code>calloc</code>, they have to be freed exactly once on every path, including cases when something throws inside a loop. Here, Jolt borrows ideas from <a href='https://github.com/carp-lang/Carp'>Carp</a> to track ownership with a pass modelled on Carp's <code>Memory.hs</code> approach.</p><p>Every array a region allocates must have a single owner, and its ownership has to move when it's passed from one owner to another. Reading an array constitutes a borrow, allowing the checker to confirm that it's still live at the point of use. When a <code>let</code> scope ends, it frees the values that haven't been given away, while an error exit will free whatever is left live at the point of failure. The only way an array can leave a region is as a fresh Jolt array.</p><p>A region can also call helper functions, which are defined using <code>defnative</code>. They are handy for things like a dot product or a vector normalization that several regions share. Helpers compile to a plain C functions inside a region while acting as ordinary Clojure functions outside them.</p><p>Helpers don't need ownership annotations because the compiler reads their body to decide what happens to an array when a region passes it to a helper. If some path in the body gives the array away by returning it or recurring with it, then the helper takes ownership of it. Otherwise the helper only borrows the array and the original caller still owns it. If you try to use an array after a helper has taken ownership of it, the compiler gives a descriptive error indicating which helper took it and why:</p><pre><code>native region: borrows a after it was given away &#40;moved&#41;;
+native-test/keep-it took ownership of its 1st argument &#40;it returns it&#41;;
+use &#40;aclone x&#41; to keep a copy
+</code></pre><h2 id="typed_using_existing_hints">Typed using existing hints</h2><p>The only type annotations a region needs are the hints on its initial parameters: <code>&#94;long</code>, <code>&#94;double</code>, <code>&#94;boolean</code>, <code>&#94;doubles</code>, <code>&#94;longs</code> and <code>&#94;bytes</code>. Everything else can be inferred by the compiler, meaning that helpers used in a region don't need hints of their own. Each <code>defnative</code> also gets compiled once per distinct set of argument types at its call sites, which is inspired by the way Carp concretizes its generic functions.</p><h2 id="threads_and_the_collector_trade_offs">Threads and the collector trade offs</h2><p>Since Chez uses a stop-the-world collector which waits for every active thread to reach a safe point, a plain foreign call has to keep its thread active resulting in a long-running region stalling garbage collection for the whole process. This is the famous Python GIL problem we're all familiar with.</p><p>Jolt follows G1's region pinning and GHC's safe foreign calls instead. Each array is first pinned within the region that borrows it so the collector won't move it, then the call goes through Chez's <code>&#95;&#95;collect&#95;safe</code> convention when the thread steps out of the runtime. This way, other threads can keep running and collecting while the pinned arrays stay put. To ensure that nothing can unwind in the interim, interrupts are disabled between locking and unlocking, nor is region code allowed to throw an exception into Scheme or call back into it.</p><p>Since pinning regions this way costs about 45ns a call, the overhead ends up dominating for a region that finishes quickly. To address that, there is a <code>&#94;:hold-gc</code> hint to opt into a plain call instead:</p><pre><code class="clojure">&#40;native &#94;:hold-gc &#91;&#94;double x&#93; &#40;&#42; x x&#41;&#41;
+</code></pre><p>With <code>&#94;:hold-gc</code> a call finishes in about 2.5ns while holding every other thread's collection until the region returns. You can think of it as a global lock that can be used when the critical section is short.</p><p>A few further optimizations are possible in the generated C code itself. These optimizations include a range analysis that computes intervals for loop variables, which removes the need for overflow and bounds checks when those checks can be proven not to fire. It also tracks symbolic bounds, so an index under a <code>&#94;long</code> parameter or another array's length is guarded once on entry rather than on every iteration. Meanwhile, small constant-size arrays can go on the C stack instead of the heap, and arrays that are only touched at constant indexes are packed into a C local per element, allowing a vec3 to stay in registers.</p><h2 id="generating_c_at_runtime">Generating C at runtime</h2><p>Jolt now bundles <a href='https://github.com/vnmakarov/mir'>MIR</a> which is a small JIT that's just over half a megabyte in size. Having a C compiler inside the process means that regions can be compiled at runtime as well as during the build step. For example, listing parameters under <code>:specialize</code> makes the JIT compile a variant of the region for each distinct value of those parameters that the call site sees:</p><pre><code class="clojure">&#40;defn msum &#91;&#94;long n &#94;doubles m&#93;
+  &#40;native &#94;{:specialize &#91;n&#93;} &#91;&#94;long n &#94;doubles m&#93;
+    &#40;loop &#91;i 0 s 0.0&#93;
+      &#40;if &#40;&lt; i n&#41;
+        &#40;recur &#40;inc i&#41; &#40;loop &#91;j 0 s s&#93; &#40;if &#40;&lt; j n&#41; &#40;recur &#40;inc j&#41; &#40;+ s &#40;aget m &#40;+ &#40;&#42; i n&#41; j&#41;&#41;&#41;&#41; s&#41;&#41;&#41;
+        s&#41;&#41;&#41;&#41;
+</code></pre><p>With <code>n = 4</code>, the range analysis knows that <code>&#40;+ &#40;&#42; i n&#41; j&#41;</code> stays within <code>&#91;0, 15&#93;</code>, so the variant checks the length of the array once up front and drops the overflow and bounds checks inside the loop. A call site compiles up to 8 variants by default, which can be further tuned using <code>:max-variants</code>.</p><p>A region can also be built from data at runtime using <code>native-fn</code> which takes the parameters and the body as data and returns a function backed by native code:</p><pre><code class="clojure">&#40;def sq &#40;native-fn '&#91;&#94;long n&#93; '&#40;&#40;&#42; n n&#41;&#41;&#41;&#41;
+&#40;sq 7&#41; ;=&gt; 49
+</code></pre><p>Then, <code>jolt.native.layout</code> can use it to turn a binary record layout into a parser. The offsets, widths, byte order and sign extension become constants in C, so there's no interpretation needed at runtime:</p><pre><code class="clojure">&#40;require '&#91;jolt.native.layout :as layout&#93;&#41;
+
+&#40;def header &#91;&#91;:magic :u32&#93; &#91;:version :u8&#93; &#91;:pad 1&#93; &#91;:count :u16&#93; &#91;:size :i64&#93;&#93;&#41;
+&#40;&#40;layout/parser header&#41; buf 0&#41;       ; =&gt; long-array of the fields
+&#40;&#40;layout/column header :size&#41; buf&#41;   ; =&gt; :size of every record in buf
+</code></pre><p>Since each distinct region stays compiled for the life of the process, the mechanism works best when you generate a region per shape of data, then pass it the values that change as parameters.</p><p>Finally, it's worth mentioning <code>defnative</code> macro which accepts a body per platform under C preprocessor guards, allowing a SIMD path and a portable one to coexist. The JIT defines the feature macros of the CPU it's running on (<code>&#95;&#95;AVX2&#95;&#95;</code>, <code>&#95;&#95;FMA&#95;&#95;</code>, <code>&#95;&#95;ARM&#95;NEON</code> and so on), and each machine ends up running the body it supports. MIR has no SIMD intrinsics, so the SIMD body has to call a C function that's built with them through <code>defextern</code>:</p><pre><code class="clojure">; built with AVX2, in a :jolt/native lib
+&#40;defextern &#94;double dot-avx2 &#91;&#94;doubles xs &#94;doubles ys&#93;&#41;
+&#40;defnative dot &#91;xs ys&#93;
+  &#40;on &quot;defined&#40;&#95;&#95;AVX2&#95;&#95;&#41;&quot; &#40;dot-avx2 xs ys&#41;&#41;
+  &#40;on :default &#40;loop &#91;i 0 s 0.0&#93; ...&#41;&#41;&#41;
+</code></pre><h2 id="conclusion">Conclusion</h2><p>Native regions are a good example of the types of optimizations that become possible on a runtime that embraces the native ecosystem. The JVM creates an environment that's isolated from the underlying system, which in turn imposes inherent costs on crossing its barriers. For instance, the FFM API's <code>Arena</code> and <code>MemorySegment</code> abstractions can generate temporary Java objects in hot paths, such as when wrapping a <code>ByteBuffer</code> for a native copy, forcing low-latency applications to either absorb GC pressure or fall back to unsafe pointer arithmetic. On the other hand, the Chez runtime is designed to provide ways to reach into the native environment as needed, which I would argue fits better with the pragmatic philosophy of Clojure.</p><p>Native regions currently cover a small subset of Clojure aimed at numeric computation, which is where this kind of optimization pays off most often, but the subset can grow to cover other work such as string manipulation going forward. What makes the mechanic interesting is that the outer shell of your program is written as dynamically typed Clojure, while a hot loop can become a region that gets compiled to native code. In effect, Jolt now has a statically typed, borrow checked sublanguage living inside a dynamically typed one.</p><p>Full documentation for the feature is available <a href='https://jolt-lang.net/docs/native-regions.html'>on the official site</a>.</p>
+</div>
+
+<div id="post-tags">
+    <br/>
+    <b>Tags: </b>
+    
+    <a href="/clojure.html">clojure</a>
+    
+    <a href="/jolt.html">jolt</a>
+    
+    <a href="/programming.html">programming</a>
+    
+</div>
+
+<br/>
+</article>
+
+    <div id="prev-next">
+        
+        
+        <a class="right button" href="/posts/2026-11-23-b+trees.html">Swapping Jolt&#39;s sorted collections to a B+tree &raquo;</a>
+        
+    </div>
+
+    
+
+
+</div>
+
+    <hr/>
+    <footer id="footercont">Copyright &copy; 2026 Dmitri Sotnikov
+        <p>Powered by <a href="http://cryogenweb.org">Cryogen</a></p>
+    </footer>
+</main>
+
+<script src="//cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="/js/scripts.js" type="text/javascript"></script>
+<script type="module">
+// justif lays out lines with canvas measureText. Firefox on HiDPI macOS
+// measures the system font ~8% wider in canvas than it paints, so every line
+// breaks short of the column. Only load justif when canvas and DOM agree;
+// otherwise the CSS text-align:justify fallback applies.
+const p = document.querySelector("article p");
+if (p) {
+    // Check prose and inline code: both go through justif's canvas measure.
+    const agrees = (el, text) => {
+        el.textContent = text;
+        el.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+        p.appendChild(el);
+        const cs = getComputedStyle(el);
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const dom = el.getBoundingClientRect().width;
+        el.remove();
+        return dom > 0 && Math.abs(ctx.measureText(text).width - dom) / dom < 0.01;
+    };
+    if (agrees(document.createElement("span"), "The quick brown fox jumps over the lazy dog while justif measures") &&
+        agrees(document.createElement("code"), "sorted-map PersistentTreeMap (assoc m :k v)")) {
+        import("/js/justif/dist/auto.js");
+    }
+}
+</script>
+
+
+</body>
+</html>
